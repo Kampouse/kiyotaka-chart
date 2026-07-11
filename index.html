@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Kiyotaka Chart — ZEC/USDT</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0f0f11;
+    color: #e0e0e0;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::-webkit-scrollbar { display: none; }
+  html { -ms-overflow-style: none; scrollbar-width: none; }
+
+  #app {
+    display: flex; flex-direction: column;
+    width: 100%; height: 100vh; height: 100dvh;
+  }
+
+  /* ── Header ── */
+  header {
+    flex-shrink: 0;
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    background: #0f0f11;
+    border-bottom: 1px solid #1e1e22;
+    min-height: 56px;
+  }
+  .sidebar-toggle {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; border: 1px solid #1e1e22; border-radius: 8px;
+    color: #888; cursor: pointer; transition: all .15s;
+    flex-shrink: 0;
+  }
+  .sidebar-toggle:hover { background: rgba(255,255,255,.06); color: #ccc; }
+  .sidebar-toggle.active { background: rgba(0,236,151,.12); color: #00EC97; border-color: rgba(0,236,151,.3); }
+  .sidebar-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+
+  .symbol-badge {
+    display: flex; align-items: baseline; gap: 8px;
+  }
+  .symbol { font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: .3px; }
+  .pair-label { font-size: 13px; color: #888; font-weight: 500; }
+  .price-block { display: flex; align-items: baseline; gap: 10px; }
+  .price { font-size: 22px; font-weight: 700; color: #ffffff; font-variant-numeric: tabular-nums; }
+  .change { font-size: 13px; font-weight: 600; padding: 3px 8px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .change.up   { color: #00EC97; background: rgba(0,236,151,.1); }
+  .change.down { color: #FF4D4D; background: rgba(255,77,77,.1); }
+
+  .stats {
+    margin-left: auto;
+    display: flex; gap: 20px; font-size: 12px; color: #666;
+  }
+  .stats span { font-variant-numeric: tabular-nums; }
+  .stats .label { color: #555; margin-right: 4px; }
+
+  .loader {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; flex: 1;
+    color: #00EC97; font-size: 14px; letter-spacing: 1px;
+  }
+  .loader::before {
+    content: ''; display: inline-block; width: 14px; height: 14px;
+    border: 2px solid #00EC97; border-top-color: transparent;
+    border-radius: 50%; animation: spin .7s linear infinite; margin-right: 10px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Main area (sidebar + chart) ── */
+  .main-area {
+    display: flex; flex: 1; overflow: hidden; position: relative;
+  }
+
+  /* ── Sidebar ── */
+  .sb-wrapper {
+    width: 0; flex-shrink: 0; overflow: hidden;
+    transition: width .3s cubic-bezier(.4,0,.2,1);
+  }
+  .sb-wrapper.open { width: 280px; }
+
+  #sidebar {
+    width: 280px; height: 100%;
+    background: rgba(15,15,17,.96);
+    border-right: 1px solid #1e1e22;
+    backdrop-filter: blur(12px);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sb-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid #1e1e22;
+    flex-shrink: 0;
+  }
+  .sb-title { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: .3px; }
+  .sb-close {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; border: none; border-radius: 6px;
+    color: #666; cursor: pointer; transition: all .15s;
+  }
+  .sb-close:hover { background: rgba(255,255,255,.08); color: #ccc; }
+  .sb-close svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+
+  .sb-scroll {
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    padding: 8px 0;
+  }
+
+  /* Category */
+  .sb-cat { border-bottom: 1px solid rgba(255,255,255,.04); }
+  .sb-cat-toggle {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px;
+    background: transparent; border: none;
+    color: #ccc; font-size: 12px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .8px;
+    cursor: pointer; transition: all .15s;
+  }
+  .sb-cat-toggle:hover { background: rgba(255,255,255,.03); color: #fff; }
+  .sb-cat-icon { font-size: 14px; flex-shrink: 0; }
+  .sb-cat-label { flex: 1; text-align: left; }
+  .sb-chevron {
+    width: 16px; height: 16px; stroke: #666; fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform .25s ease;
+  }
+  .sb-cat-toggle.collapsed .sb-chevron { transform: rotate(-90deg); }
+
+  .sb-cat-items {
+    max-height: 400px; overflow: hidden;
+    transition: max-height .3s ease, opacity .2s;
+    opacity: 1;
+  }
+  .sb-cat-items.collapsed { max-height: 0; opacity: 0; }
+
+  /* Item */
+  .sb-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px;
+    cursor: pointer; transition: background .15s;
+  }
+  .sb-item:hover { background: rgba(255,255,255,.03); }
+  .sb-item-color {
+    width: 10px; height: 10px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .sb-item-color.line { border-radius: 3px; height: 3px; width: 16px; }
+  .sb-item-info { flex: 1; min-width: 0; }
+  .sb-item-name { font-size: 13px; font-weight: 600; color: #ddd; line-height: 1.3; }
+  .sb-item-desc { font-size: 11px; color: #666; line-height: 1.3; margin-top: 1px; }
+
+  /* Toggle switch */
+  .sb-toggle {
+    width: 38px; height: 22px; border-radius: 11px;
+    background: #2a2a2e; position: relative;
+    flex-shrink: 0; cursor: pointer;
+    transition: background .2s;
+  }
+  .sb-toggle.active { background: rgba(0,236,151,.5); }
+  .sb-toggle-thumb {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #888; position: absolute; top: 2px; left: 2px;
+    transition: all .2s;
+  }
+  .sb-toggle.active .sb-toggle-thumb {
+    left: 18px; background: #00EC97;
+  }
+
+  /* Radio dot */
+  .sb-radio-dot {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid #444; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .2s; cursor: pointer;
+  }
+  .sb-radio-dot.active {
+    border-color: #00EC97;
+    box-shadow: inset 0 0 0 3px #00EC97;
+  }
+
+  /* Mobile overlay backdrop */
+  .sb-backdrop {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.5); z-index: 149;
+  }
+
+  /* ── Chart area ── */
+  #chart { flex: 1; position: relative; min-width: 0; }
+
+  /* ── Drawing Toolbar ── */
+  .draw-toolbar {
+    position: absolute; top: 10px; left: 60px; z-index: 100;
+    display: flex; gap: 2px; padding: 4px;
+    background: rgba(15,15,17,.92);
+    border: 1px solid #1e1e22;
+    border-radius: 8px;
+    backdrop-filter: blur(8px);
+  }
+  .draw-btn {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; border: none; border-radius: 6px;
+    color: #888; cursor: pointer; font-size: 18px;
+    transition: all .15s;
+  }
+  .draw-btn:hover { background: rgba(255,255,255,.06); color: #ccc; }
+  .draw-btn.active { background: rgba(0,236,151,.15); color: #00EC97; }
+  .draw-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .draw-sep { width: 1px; background: #1e1e22; margin: 4px 2px; }
+
+  /* mobile tweaks */
+  @media (max-width: 640px) {
+    header { padding: 10px 14px; gap: 10px; }
+    .symbol { font-size: 15px; }
+    .price  { font-size: 18px; }
+    .stats  { display: none; }
+    .pair-label { display: none; }
+    .sb-wrapper {
+      position: fixed; left: 0; top: 0; bottom: 0;
+      z-index: 200; width: 0 !important;
+    }
+    .sb-wrapper.open { width: 100% !important; }
+    #sidebar { width: 300px; max-width: 85vw; }
+    .sb-backdrop.show { display: block; }
+    .draw-toolbar { left: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="sidebar-toggle" id="sidebar-toggle" title="Indicators">
+      <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="8" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="16" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <div class="symbol-badge">
+      <span class="symbol">ZEC</span>
+      <span class="pair-label">/ USDT</span>
+    </div>
+    <div class="price-block">
+      <span class="price" id="hdr-price">—</span>
+      <span class="change" id="hdr-change">—</span>
+    </div>
+    <div class="stats" id="hdr-stats">
+      <span><span class="label">H</span><span id="s-high">—</span></span>
+      <span><span class="label">L</span><span id="s-low">—</span></span>
+      <span><span class="label">Vol</span><span id="s-vol">—</span></span>
+      <span><span class="label">Momentum</span><span id="s-mom">—</span></span>
+    </div>
+  </header>
+
+  <div class="main-area">
+    <div class="sb-backdrop" id="sb-backdrop"></div>
+    <div class="sb-wrapper" id="sb-wrapper">
+      <aside id="sidebar">
+        <div class="sb-header">
+          <span class="sb-title">Indicators</span>
+          <button class="sb-close" id="sb-close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="sb-scroll">
+          <!-- Indicators -->
+          <div class="sb-cat">
+            <button class="sb-cat-toggle" data-cat="indicators">
+              <span class="sb-cat-icon">📊</span>
+              <span class="sb-cat-label">Indicators</span>
+              <svg class="sb-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="sb-cat-items" data-cat="indicators">
+              <div class="sb-item" data-ind="sma">
+                <div class="sb-item-color" style="background:#FFD700"></div>
+                <div class="sb-item-info"><div class="sb-item-name">SMA (20)</div><div class="sb-item-desc">Simple Moving Average</div></div>
+                <div class="sb-toggle" data-ind="sma"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="ema">
+                <div class="sb-item-color" style="background:#FF6B6B"></div>
+                <div class="sb-item-info"><div class="sb-item-name">EMA (20)</div><div class="sb-item-desc">Exponential Moving Average</div></div>
+                <div class="sb-toggle" data-ind="ema"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="bollinger">
+                <div class="sb-item-color line" style="background:#99A0FF"></div>
+                <div class="sb-item-info"><div class="sb-item-name">Bollinger Bands</div><div class="sb-item-desc">20-period, 2 StdDev</div></div>
+                <div class="sb-toggle" data-ind="bollinger"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="vwap">
+                <div class="sb-item-color" style="background:#E040FB"></div>
+                <div class="sb-item-info"><div class="sb-item-name">VWAP</div><div class="sb-item-desc">Volume Weighted Avg Price</div></div>
+                <div class="sb-toggle" data-ind="vwap"><div class="sb-toggle-thumb"></div></div>
+              </div>
+            </div>
+          </div>
+          <!-- Sub-indicators -->
+          <div class="sb-cat">
+            <button class="sb-cat-toggle" data-cat="subIndicators">
+              <span class="sb-cat-icon">📈</span>
+              <span class="sb-cat-label">Sub-indicators</span>
+              <svg class="sb-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="sb-cat-items" data-cat="subIndicators">
+              <div class="sb-item" data-ind="rsi">
+                <div class="sb-item-color" style="background:#7C4DFF"></div>
+                <div class="sb-item-info"><div class="sb-item-name">RSI (14)</div><div class="sb-item-desc">Relative Strength Index</div></div>
+                <div class="sb-toggle" data-ind="rsi"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="macd">
+                <div class="sb-item-color" style="background:#00BCD4"></div>
+                <div class="sb-item-info"><div class="sb-item-name">MACD (12, 26, 9)</div><div class="sb-item-desc">Moving Avg Convergence Divergence</div></div>
+                <div class="sb-toggle" data-ind="macd"><div class="sb-toggle-thumb"></div></div>
+              </div>
+            </div>
+          </div>
+          <!-- Data Sources -->
+          <div class="sb-cat">
+            <button class="sb-cat-toggle" data-cat="dataSources">
+              <span class="sb-cat-icon">🔢</span>
+              <span class="sb-cat-label">Data Sources</span>
+              <svg class="sb-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="sb-cat-items" data-cat="dataSources">
+              <div class="sb-item" data-ind="momentum">
+                <div class="sb-item-color" style="background:#00EC97"></div>
+                <div class="sb-item-info"><div class="sb-item-name">Momentum Candles</div><div class="sb-item-desc">Body/Range ≥ 85%</div></div>
+                <div class="sb-toggle active" data-ind="momentum"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="bodyRatio">
+                <div class="sb-item-color" style="background:#555"></div>
+                <div class="sb-item-info"><div class="sb-item-name">Body Ratio</div><div class="sb-item-desc">Body% histogram subplot</div></div>
+                <div class="sb-toggle active" data-ind="bodyRatio"><div class="sb-toggle-thumb"></div></div>
+              </div>
+              <div class="sb-item" data-ind="volume">
+                <div class="sb-item-color" style="background:#3a5a8a"></div>
+                <div class="sb-item-info"><div class="sb-item-name">Volume</div><div class="sb-item-desc">Volume bars subplot</div></div>
+                <div class="sb-toggle active" data-ind="volume"><div class="sb-toggle-thumb"></div></div>
+              </div>
+            </div>
+          </div>
+          <!-- Chart Style -->
+          <div class="sb-cat">
+            <button class="sb-cat-toggle" data-cat="chartStyle">
+              <span class="sb-cat-icon">🎨</span>
+              <span class="sb-cat-label">Chart Style</span>
+              <svg class="sb-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="sb-cat-items" data-cat="chartStyle">
+              <div class="sb-item" data-style="candles">
+                <div class="sb-item-info"><div class="sb-item-name">Candles</div><div class="sb-item-desc">Japanese candlestick</div></div>
+                <div class="sb-radio-dot active" data-style="candles"></div>
+              </div>
+              <div class="sb-item" data-style="line">
+                <div class="sb-item-info"><div class="sb-item-name">Line</div><div class="sb-item-desc">Close price line</div></div>
+                <div class="sb-radio-dot" data-style="line"></div>
+              </div>
+              <div class="sb-item" data-style="area">
+                <div class="sb-item-info"><div class="sb-item-name">Area</div><div class="sb-item-desc">Close price area fill</div></div>
+                <div class="sb-radio-dot" data-style="area"></div>
+              </div>
+              <div class="sb-item" data-style="heikinAshi">
+                <div class="sb-item-info"><div class="sb-item-name">Heikin Ashi</div><div class="sb-item-desc">Smoothed candlestick</div></div>
+                <div class="sb-radio-dot" data-style="heikinAshi"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div id="chart">
+      <div class="loader">Loading ZEC/USDT…</div>
+      <div class="draw-toolbar" id="toolbar" style="display:none">
+        <button class="draw-btn active" data-tool="cursor" title="Cursor (C)">
+          <svg viewBox="0 0 24 24"><path d="m5 3-3 18h2.5l1.5-7 3 4.5 3-4.5 1.5 7H16L13 3h-2l-1.5 7L7 5.5 5.5 10 4 17"/></svg>
+        </button>
+        <div class="draw-sep"></div>
+        <button class="draw-btn" data-tool="hline" title="Horizontal Line (H)">
+          <svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="trendline" title="Trend Line (T)">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="horizray" title="Horizontal Ray (R)">
+          <svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><polyline points="17,9 21,12 17,15"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="rect" title="Rectangle (Shift+R)">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="fib" title="Fibonacci Retracement (F)">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="4" x2="4" y2="20"/><line x1="4" y1="8" x2="20" y2="8" stroke-dasharray="2 2"/><line x1="4" y1="12" x2="20" y2="12" stroke-dasharray="2 2"/><line x1="4" y1="16" x2="20" y2="16" stroke-dasharray="2 2"/></svg>
+        </button>
+        <div class="draw-sep"></div>
+        <button class="draw-btn" data-tool="brush" title="Freehand Brush (B)">
+          <svg viewBox="0 0 24 24"><path d="M3 21c1-2 3-4 6-6s6-3 9-3c2 0 3 1 3 3s-2 4-5 6-6 3-9 3-4-1-4-3z"/></svg>
+        </button>
+        <div class="draw-sep"></div>
+        <button class="draw-btn" data-action="undo" title="Undo (Ctrl+Z)">
+          <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        </button>
+        <button class="draw-btn" data-action="clear" title="Clear All">
+          <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(async () => {
+  const SYMBOL = 'ZECUSDT';
+  const MOMENTUM_THRESHOLD = 0.85;
+  const GREEN = '#00EC97';
+  const RED   = '#FF4D4D';
+  const BG    = '#0f0f11';
+  const GRID  = 'rgba(255,255,255,.04)';
+  const AXIS_LABEL = '#555';
+
+  /* ── State ── */
+  const state = {
+    sidebarOpen: false,
+    chartStyle: 'candles',
+    indicators: { sma: false, ema: false, bollinger: false, vwap: false },
+    subIndicators: { rsi: false, macd: false },
+    dataSources: { momentum: true, bodyRatio: true, volume: true },
+  };
+  let currentZoomStart = 60, currentZoomEnd = 100;
+
+  /* ═══════════════════════════════════════════════════════
+     FETCH & PARSE DATA
+     ═══════════════════════════════════════════════════════ */
+  const res = await fetch(
+    `https://api.binance.com/api/v3/klines?symbol=${SYMBOL}&interval=1d&limit=365`
+  );
+  const raw = await res.json();
+
+  const dates = [], ohlc = [], volumes = [], bodyRatios = [];
+  const bullMarkers = [], bearMarkers = [];
+  let momentumCount = 0;
+
+  for (const row of raw) {
+    const d = row[0]; const o = +row[1]; const h = +row[2];
+    const l = +row[3]; const c = +row[4]; const v = +row[5];
+    const dateStr = new Date(d).toISOString().slice(0, 10);
+    dates.push(dateStr);
+    ohlc.push([o, c, l, h]);
+    volumes.push(v);
+    const body = Math.abs(c - o);
+    const range = h - l;
+    const ratio = range > 0 ? body / range : 0;
+    bodyRatios.push(+(ratio * 100).toFixed(1));
+    if (ratio >= MOMENTUM_THRESHOLD) {
+      momentumCount++;
+      if (c > o) bullMarkers.push([dates.length - 1, l]);
+      else bearMarkers.push([dates.length - 1, h]);
+    }
+  }
+
+  const closePrices = ohlc.map(c => c[1]);
+
+  /* ═══════════════════════════════════════════════════════
+     PRE-CALCULATE ALL INDICATORS
+     ═══════════════════════════════════════════════════════ */
+
+  function calcSMA(data, period) {
+    const result = data.map(() => '-');
+    for (let i = period - 1; i < data.length; i++) {
+      let sum = 0;
+      for (let j = 0; j < period; j++) sum += data[i - j];
+      result[i] = +(sum / period).toFixed(4);
+    }
+    return result;
+  }
+
+  function calcEMA(data, period) {
+    const result = data.map(() => '-');
+    const k = 2 / (period + 1);
+    const valid = [];
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] !== '-') valid.push({ idx: i, val: data[i] });
+    }
+    if (valid.length < period) return result;
+    let sum = 0;
+    for (let i = 0; i < period; i++) sum += valid[i].val;
+    let ema = sum / period;
+    result[valid[period - 1].idx] = +ema.toFixed(6);
+    for (let i = period; i < valid.length; i++) {
+      ema = valid[i].val * k + ema * (1 - k);
+      result[valid[i].idx] = +ema.toFixed(6);
+    }
+    return result;
+  }
+
+  function calcBollinger(data, period, mult) {
+    const mid = calcSMA(data, period);
+    const upper = data.map(() => '-');
+    const lower = data.map(() => '-');
+    for (let i = period - 1; i < data.length; i++) {
+      if (mid[i] === '-') continue;
+      let sumSq = 0;
+      for (let j = 0; j < period; j++) sumSq += (data[i - j] - mid[i]) ** 2;
+      const std = Math.sqrt(sumSq / period);
+      upper[i] = +(mid[i] + mult * std).toFixed(4);
+      lower[i] = +(mid[i] - mult * std).toFixed(4);
+    }
+    return { mid, upper, lower };
+  }
+
+  function calcVWAP() {
+    const result = [];
+    let cumPV = 0, cumV = 0;
+    for (let i = 0; i < ohlc.length; i++) {
+      const tp = (ohlc[i][0] + ohlc[i][1] + ohlc[i][2] + ohlc[i][3]) / 4;
+      cumPV += tp * volumes[i];
+      cumV += volumes[i];
+      result.push(cumV > 0 ? +(cumPV / cumV).toFixed(4) : '-');
+    }
+    return result;
+  }
+
+  function calcRSI(data, period) {
+    const result = data.map(() => '-');
+    let avgGain = 0, avgLoss = 0;
+    for (let i = 1; i < data.length; i++) {
+      const change = data[i] - data[i - 1];
+      const gain = change > 0 ? change : 0;
+      const loss = change < 0 ? -change : 0;
+      if (i <= period) {
+        avgGain += gain; avgLoss += loss;
+        if (i === period) {
+          avgGain /= period; avgLoss /= period;
+          const rs = avgLoss === 0 ? 999 : avgGain / avgLoss;
+          result[i] = +(100 - 100 / (1 + rs)).toFixed(2);
+        }
+      } else {
+        avgGain = (avgGain * (period - 1) + gain) / period;
+        avgLoss = (avgLoss * (period - 1) + loss) / period;
+        const rs = avgLoss === 0 ? 999 : avgGain / avgLoss;
+        result[i] = +(100 - 100 / (1 + rs)).toFixed(2);
+      }
+    }
+    return result;
+  }
+
+  function calcMACD(data, fast, slow, sig) {
+    const emaFast = calcEMA(data, fast);
+    const emaSlow = calcEMA(data, slow);
+    const macdLine = data.map(() => '-');
+    for (let i = 0; i < data.length; i++) {
+      if (emaFast[i] === '-' || emaSlow[i] === '-') continue;
+      macdLine[i] = +(emaFast[i] - emaSlow[i]).toFixed(6);
+    }
+    const signalLine = calcEMA(macdLine, sig);
+    const histogram = data.map(() => '-');
+    for (let i = 0; i < data.length; i++) {
+      if (macdLine[i] === '-' || signalLine[i] === '-') continue;
+      histogram[i] = +(macdLine[i] - signalLine[i]).toFixed(6);
+    }
+    return { macd: macdLine, signal: signalLine, histogram };
+  }
+
+  function calcHeikinAshi() {
+    const result = [];
+    for (let i = 0; i < ohlc.length; i++) {
+      const [o, c, l, h] = ohlc[i];
+      const haC = (o + c + l + h) / 4;
+      const haO = i === 0 ? (o + c) / 2 : (result[i - 1][0] + result[i - 1][1]) / 2;
+      const haH = Math.max(h, haO, haC);
+      const haL = Math.min(l, haO, haC);
+      result.push([+haO.toFixed(4), +haC.toFixed(4), +haL.toFixed(4), +haH.toFixed(4)]);
+    }
+    return result;
+  }
+
+  // Pre-calculate everything
+  const smaData      = calcSMA(closePrices, 20);
+  const emaData      = calcEMA(closePrices, 20);
+  const bb           = calcBollinger(closePrices, 20, 2);
+  const vwapData     = calcVWAP();
+  const rsiData      = calcRSI(closePrices, 14);
+  const macd         = calcMACD(closePrices, 12, 26, 9);
+  const heikinAshiOHLC = calcHeikinAshi();
+
+  /* ── Header ── */
+  const lastCandle = ohlc[ohlc.length - 1];
+  const prevClose  = ohlc.length >= 2 ? ohlc[ohlc.length - 2][1] : lastCandle[0];
+  const price      = lastCandle[1];
+  const pctChange  = ((price - prevClose) / prevClose * 100);
+  const isUp       = pctChange >= 0;
+
+  document.getElementById('hdr-price').textContent = price.toFixed(2);
+  const chEl = document.getElementById('hdr-change');
+  chEl.textContent = (isUp ? '+' : '') + pctChange.toFixed(2) + '%';
+  chEl.className = 'change ' + (isUp ? 'up' : 'down');
+
+  const allHighs = ohlc.map(c => c[3]);
+  const allLows  = ohlc.map(c => c[2]);
+  document.getElementById('s-high').textContent = Math.max(...allHighs).toFixed(2);
+  document.getElementById('s-low').textContent  = Math.min(...allLows).toFixed(2);
+  document.getElementById('s-vol').textContent  = volumes[volumes.length - 1].toLocaleString(undefined, { maximumFractionDigits: 0 });
+  document.getElementById('s-mom').textContent = momentumCount + ' candles';
+
+  /* ═══════════════════════════════════════════════════════
+     CHART INIT
+     ═══════════════════════════════════════════════════════ */
+  const chartDom = document.getElementById('chart');
+  chartDom.innerHTML = '';
+  const chart = echarts.init(chartDom, null, { renderer: 'canvas' });
+
+  /* ── Panel height state (draggable) ── */
+  const panelHeights = { main: 72, volume: 9, bodyRatio: 9, rsi: 12, macd: 12 };
+  const MIN_HEIGHT = 6; // minimum panel height %
+  const RESIZE_ZONE = 4; // pixels to grab near boundary
+
+  function buildGridLayout() {
+    const panels = [];
+    if (state.dataSources.volume)    panels.push('volume');
+    if (state.dataSources.bodyRatio) panels.push('bodyRatio');
+    if (state.subIndicators.rsi)     panels.push('rsi');
+    if (state.subIndicators.macd)    panels.push('macd');
+
+    const numSubs = panels.length;
+    const TOP = 4, BOT = 8, avail = 100 - TOP - BOT;
+    const gap = numSubs > 0 ? 1 : 0;
+    const totalGap = gap * (numSubs > 0 ? numSubs - 1 : 0);
+
+    // If heights haven't been manually set for current config, use defaults
+    const defaultMainH = numSubs === 0 ? avail : numSubs === 1 ? 74 : numSubs === 2 ? 68 : numSubs === 3 ? 58 : 50;
+    const defaultSubH = numSubs === 1 ? 18 : numSubs === 2 ? 12 : numSubs === 3 ? 12 : 10;
+
+    // Check if user has manually adjusted heights
+    let sumH = panelHeights.main + panels.reduce((s, p) => s + panelHeights[p], 0);
+    let mainH, subHs;
+
+    if (Math.abs(sumH - avail) < 2 && panels.every(p => panelHeights[p] >= MIN_HEIGHT)) {
+      // User has valid manual heights — normalize to fit available space
+      mainH = (panelHeights.main / sumH) * (avail - totalGap);
+      subHs = panels.map(p => (panelHeights[p] / sumH) * (avail - totalGap));
+    } else {
+      // Use defaults
+      mainH = defaultMainH;
+      subHs = panels.map(() => defaultSubH);
+    }
+
+    const grids = [{ left: 50, right: 60, top: TOP + '%', height: mainH + '%' }];
+    const gridMap = { main: 0 };
+
+    let top = TOP + mainH + gap;
+    panels.forEach((id, i) => {
+      gridMap[id] = grids.length;
+      grids.push({ left: 50, right: 60, top: top + '%', height: subHs[i] + '%' });
+      top += subHs[i] + (i < numSubs - 1 ? gap : 0);
+    });
+
+    return { grids, gridMap, panels };
+  }
+
+  function buildOption() {
+    const { grids, gridMap, panels } = buildGridLayout();
+    const allIdx = grids.map((_, i) => i);
+
+    // ── xAxis ──
+    const xAxis = grids.map((g, i) => ({
+      type: 'category', data: dates, boundaryGap: true,
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: {
+        show: i === 0 || i === grids.length - 1,
+        color: AXIS_LABEL, fontSize: 10,
+      },
+      splitLine: { show: false }, gridIndex: i,
+    }));
+
+    // ── yAxis ──
+    const yAxis = [];
+    yAxis.push({
+      type: 'value', position: 'right', gridIndex: 0,
+      scale: true, splitNumber: 4,
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: AXIS_LABEL, fontSize: 10 },
+      splitLine: { lineStyle: { color: GRID } },
+    });
+
+    panels.forEach(panel => {
+      const gi = gridMap[panel];
+      if (panel === 'volume') {
+        yAxis.push({
+          type: 'value', position: 'right', gridIndex: gi,
+          scale: true, splitNumber: 2,
+          axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: AXIS_LABEL, fontSize: 9,
+            formatter: v => v >= 1e6 ? (v/1e6).toFixed(1)+'M' : v >= 1e3 ? (v/1e3).toFixed(0)+'K' : v
+          },
+          splitLine: { lineStyle: { color: GRID } },
+        });
+      } else if (panel === 'bodyRatio') {
+        yAxis.push({
+          type: 'value', position: 'right', gridIndex: gi,
+          min: 0, max: 100, splitNumber: 2,
+          axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: AXIS_LABEL, fontSize: 9, formatter: '{value}%' },
+          splitLine: { lineStyle: { color: GRID } },
+        });
+      } else if (panel === 'rsi') {
+        yAxis.push({
+          type: 'value', position: 'right', gridIndex: gi,
+          min: 0, max: 100, splitNumber: 2,
+          axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: AXIS_LABEL, fontSize: 9 },
+          splitLine: { lineStyle: { color: GRID } },
+        });
+      } else if (panel === 'macd') {
+        yAxis.push({
+          type: 'value', position: 'right', gridIndex: gi,
+          splitNumber: 2,
+          axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: AXIS_LABEL, fontSize: 9 },
+          splitLine: { lineStyle: { color: GRID } },
+        });
+      }
+    });
+
+    // ── Series ──
+    const series = [];
+    const gi0 = gridMap.main;
+
+    // Main chart type
+    if (state.chartStyle === 'candles' || state.chartStyle === 'heikinAshi') {
+      const cData = state.chartStyle === 'heikinAshi' ? heikinAshiOHLC : ohlc;
+      series.push({
+        name: 'ZEC', type: 'candlestick', data: cData,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        itemStyle: { color: GREEN, color0: RED, borderColor: GREEN, borderColor0: RED, borderWidth: 1 },
+      });
+    } else if (state.chartStyle === 'line') {
+      series.push({
+        name: 'ZEC', type: 'line', data: closePrices,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: GREEN, width: 2 }, symbol: 'none',
+      });
+    } else if (state.chartStyle === 'area') {
+      series.push({
+        name: 'ZEC', type: 'line', data: closePrices,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: GREEN, width: 2 }, symbol: 'none',
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(0,236,151,0.25)' },
+            { offset: 1, color: 'rgba(0,236,151,0.02)' },
+          ]),
+        },
+      });
+    }
+
+    // Overlay indicators (on main grid)
+    if (state.indicators.sma) {
+      series.push({
+        name: 'SMA (20)', type: 'line', data: smaData,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: '#FFD700', width: 1.5 }, symbol: 'none', smooth: true,
+      });
+    }
+    if (state.indicators.ema) {
+      series.push({
+        name: 'EMA (20)', type: 'line', data: emaData,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: '#FF6B6B', width: 1.5 }, symbol: 'none', smooth: true,
+      });
+    }
+    if (state.indicators.bollinger) {
+      series.push({
+        name: 'BB Upper', type: 'line', data: bb.upper,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: 'rgba(153,160,255,.6)', width: 1, type: 'dashed' }, symbol: 'none',
+      });
+      series.push({
+        name: 'BB Mid', type: 'line', data: bb.mid,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: 'rgba(153,160,255,.9)', width: 1 }, symbol: 'none', smooth: true,
+      });
+      series.push({
+        name: 'BB Lower', type: 'line', data: bb.lower,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: 'rgba(153,160,255,.6)', width: 1, type: 'dashed' }, symbol: 'none',
+      });
+      // Filled area between bands
+      series.push({
+        name: 'BB Area', type: 'line',
+        data: bb.upper.map((v, i) => [bb.upper[i], bb.lower[i]]),
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { opacity: 0 }, symbol: 'none',
+        areaStyle: { color: 'rgba(153,160,255,.06)' },
+      });
+    }
+    if (state.indicators.vwap) {
+      series.push({
+        name: 'VWAP', type: 'line', data: vwapData,
+        xAxisIndex: gi0, yAxisIndex: gi0,
+        lineStyle: { color: '#E040FB', width: 1.5 }, symbol: 'none', smooth: true,
+      });
+    }
+
+    // Momentum markers (on main grid)
+    if (state.dataSources.momentum) {
+      series.push({
+        name: 'Bull Momentum', type: 'scatter',
+        data: bullMarkers.map(m => ({
+          value: [dates[m[0]], m[1]], symbol: 'circle', symbolSize: 8,
+          itemStyle: { color: GREEN, borderColor: '#0f0f11', borderWidth: 1.5 },
+        })),
+        xAxisIndex: gi0, yAxisIndex: gi0, z: 10, tooltip: { show: false },
+      });
+      series.push({
+        name: 'Bear Momentum', type: 'scatter',
+        data: bearMarkers.map(m => ({
+          value: [dates[m[0]], m[1]], symbol: 'circle', symbolSize: 8,
+          itemStyle: { color: RED, borderColor: '#0f0f11', borderWidth: 1.5 },
+        })),
+        xAxisIndex: gi0, yAxisIndex: gi0, z: 10, tooltip: { show: false },
+      });
+    }
+
+    // Sub-panel series
+    panels.forEach(panel => {
+      const pi = gridMap[panel];
+      if (panel === 'volume') {
+        series.push({
+          name: 'Volume', type: 'bar',
+          data: volumes.map((v, i) => ({
+            value: v,
+            itemStyle: { color: ohlc[i][1] >= ohlc[i][0] ? 'rgba(0,236,151,.35)' : 'rgba(255,77,77,.35)' },
+          })),
+          xAxisIndex: pi, yAxisIndex: pi,
+        });
+      } else if (panel === 'bodyRatio') {
+        series.push({
+          name: 'Body %', type: 'bar',
+          data: bodyRatios.map((r, i) => ({
+            value: r,
+            itemStyle: { color: r >= 85 ? (ohlc[i][1] >= ohlc[i][0] ? 'rgba(0,236,151,.7)' : 'rgba(255,77,77,.7)') : 'rgba(255,255,255,.08)' },
+          })),
+          xAxisIndex: pi, yAxisIndex: pi,
+        });
+        series.push({
+          name: 'Threshold', type: 'line',
+          data: new Array(dates.length).fill(85),
+          xAxisIndex: pi, yAxisIndex: pi,
+          lineStyle: { color: 'rgba(0,236,151,.4)', width: 1, type: 'dashed' },
+          symbol: 'none', tooltip: { show: false }, z: 5,
+        });
+      } else if (panel === 'rsi') {
+        series.push({
+          name: 'RSI (14)', type: 'line', data: rsiData,
+          xAxisIndex: pi, yAxisIndex: pi,
+          lineStyle: { color: '#7C4DFF', width: 1.5 }, symbol: 'none',
+          markLine: {
+            silent: true, symbol: 'none',
+            label: { show: false },
+            data: [
+              { yAxis: 70, lineStyle: { color: 'rgba(255,77,77,.35)', type: 'dashed', width: 1 } },
+              { yAxis: 30, lineStyle: { color: 'rgba(0,236,151,.35)', type: 'dashed', width: 1 } },
+            ],
+          },
+        });
+      } else if (panel === 'macd') {
+        series.push({
+          name: 'MACD Hist', type: 'bar',
+          data: macd.histogram.map(v => ({
+            value: v,
+            itemStyle: { color: v >= 0 ? 'rgba(0,236,151,.5)' : 'rgba(255,77,77,.5)' },
+          })),
+          xAxisIndex: pi, yAxisIndex: pi,
+        });
+        series.push({
+          name: 'MACD Line', type: 'line', data: macd.macd,
+          xAxisIndex: pi, yAxisIndex: pi,
+          lineStyle: { color: '#00BCD4', width: 1.5 }, symbol: 'none',
+        });
+        series.push({
+          name: 'Signal', type: 'line', data: macd.signal,
+          xAxisIndex: pi, yAxisIndex: pi,
+          lineStyle: { color: '#FF9800', width: 1.5 }, symbol: 'none',
+        });
+      }
+    });
+
+    return {
+      backgroundColor: BG,
+      animation: false,
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross', crossStyle: { color: '#333' } },
+        backgroundColor: '#1a1a1e', borderColor: '#2a2a2e',
+        textStyle: { color: '#ccc', fontSize: 12 },
+        formatter: function (params) {
+          if (!params || !params.length) return '';
+          const idx = params[0].dataIndex;
+          const o = ohlc[idx]; const v = volumes[idx]; const br = bodyRatios[idx];
+          const change = ((o[1] - o[0]) / o[0] * 100).toFixed(2);
+          const clr = o[1] >= o[0] ? GREEN : RED;
+          let h = `<div style="font-weight:600;margin-bottom:4px">${dates[idx]}</div>`;
+          h += `<div>O <span style="float:right;color:#aaa">${o[0].toFixed(2)}</span></div>`;
+          h += `<div>H <span style="float:right;color:#aaa">${o[3].toFixed(2)}</span></div>`;
+          h += `<div>L <span style="float:right;color:#aaa">${o[2].toFixed(2)}</span></div>`;
+          h += `<div>C <span style="float:right;color:${clr}">${o[1].toFixed(2)}</span></div>`;
+          h += `<div>Vol <span style="float:right;color:#888">${v.toLocaleString(undefined,{maximumFractionDigits:0})}</span></div>`;
+          h += `<div>Body% <span style="float:right;color:${br>=85?GREEN:'#888'}">${br}%</span></div>`;
+          // Overlay indicators
+          const indColors = { 'SMA (20)':'#FFD700','EMA (20)':'#FF6B6B','BB Upper':'#99A0FF','BB Mid':'#99A0FF','BB Lower':'#99A0FF','VWAP':'#E040FB' };
+          for (const p of params) {
+            if (indColors[p.seriesName] && p.value != null && p.value !== '-') {
+              h += `<div>${p.seriesName} <span style="float:right;color:${indColors[p.seriesName]}">${typeof p.value === 'number' ? p.value.toFixed(2) : p.value}</span></div>`;
+            }
+          }
+          // Sub-indicators
+          for (const p of params) {
+            if (p.seriesName === 'RSI (14)' && p.value != null && p.value !== '-') {
+              h += `<div>RSI <span style="float:right;color:#7C4DFF">${typeof p.value === 'number' ? p.value.toFixed(1) : p.value}</span></div>`;
+            }
+            if (p.seriesName === 'MACD Line' && p.value != null && p.value !== '-') {
+              h += `<div>MACD <span style="float:right;color:#00BCD4">${typeof p.value === 'number' ? p.value.toFixed(4) : p.value}</span></div>`;
+            }
+            if (p.seriesName === 'Signal' && p.value != null && p.value !== '-') {
+              h += `<div>Signal <span style="float:right;color:#FF9800">${typeof p.value === 'number' ? p.value.toFixed(4) : p.value}</span></div>`;
+            }
+          }
+          h += `<div>Chg <span style="float:right;color:${clr}">${change}%</span></div>`;
+          return h;
+        },
+      },
+      axisPointer: {
+        link: [{ xAxisIndex: 'all' }],
+        label: { backgroundColor: '#222' },
+      },
+      grid: grids,
+      xAxis: xAxis,
+      yAxis: yAxis,
+      dataZoom: [
+        { type: 'inside', xAxisIndex: allIdx, start: currentZoomStart, end: currentZoomEnd },
+        {
+          type: 'slider', xAxisIndex: allIdx, bottom: 4, height: 20,
+          borderColor: 'transparent', backgroundColor: '#161618',
+          fillerColor: 'rgba(0,236,151,.12)',
+          handleStyle: { color: GREEN, borderColor: GREEN },
+          moveHandleStyle: { color: GREEN },
+          textStyle: { color: '#555', fontSize: 10 },
+          dataBackground: { lineStyle: { color: '#333' }, areaStyle: { color: 'rgba(0,236,151,.05)' } },
+          selectedDataBackground: { lineStyle: { color: '#444' }, areaStyle: { color: 'rgba(0,236,151,.1)' } },
+        },
+      ],
+      series: series,
+    };
+  }
+
+  function rebuildChart() {
+    const option = buildOption();
+    chart.setOption(option, true);
+    // Re-enable animation
+    chart.setOption({ animation: true, animationDuration: 400 });
+    setTimeout(rebuildAllDrawings, 150);
+    // Re-add resize handles after chart rebuilds
+    setTimeout(addResizeHandles, 200);
+  }
+
+  // Initial render
+  rebuildChart();
+
+  // Track zoom state
+  chart.on('dataZoom', function () {
+    try {
+      const opt = chart.getOption();
+      if (opt.dataZoom && opt.dataZoom[0]) {
+        currentZoomStart = opt.dataZoom[0].start;
+        currentZoomEnd = opt.dataZoom[0].end;
+      }
+    } catch(e) {}
+    setTimeout(rebuildAllDrawings, 50);
+  });
+
+  /* ═══════════════════════════════════════════════════════
+     PANEL RESIZE DRAG HANDLES
+     ═══════════════════════════════════════════════════════ */
+  let resizeHandleIds = [];
+  let isResizing = false;
+  let resizePanelAbove = null; // panel id above the boundary
+  let resizePanelBelow = null; // panel id below the boundary
+  let resizeStartY = 0;
+  let resizeStartHeights = {};
+
+  function addResizeHandles() {
+    // Remove old handles
+    resizeHandleIds.forEach(id => { try { chart.removeGraphicElement(id); } catch(e){} });
+    resizeHandleIds = [];
+
+    const { grids, gridMap, panels } = buildGridLayout();
+    if (grids.length < 2) return; // No sub-panels to resize
+
+    // Add invisible grab bars between each grid boundary
+    for (let i = 0; i < grids.length - 1; i++) {
+      const gTop = grids[i];
+      const gBot = grids[i + 1];
+      const chartH = chartDom.clientHeight;
+      const chartW = chartDom.clientWidth;
+
+      // Calculate pixel Y position of boundary (between grids)
+      const yTopPx = gTop.top * chartH / 100 + gTop.height * chartH / 100;
+      const yBotPx = gBot.top * chartH / 100;
+
+      // Get panel names
+      const panelIds = ['main', ...panels];
+      const aboveId = panelIds[i];
+      const belowId = panelIds[i + 1];
+
+      // Draw a thin invisible line (wider hit zone) at the boundary
+      const handle = chart.addGraphicElement({
+        type: 'rect',
+        shape: {
+          x: gTop.left - 10,
+          y: (yTopPx + yBotPx) / 2 - RESIZE_ZONE,
+          width: chartW - gTop.left - gTop.right + 20,
+          height: RESIZE_ZONE * 2,
+        },
+        style: { fill: 'transparent', stroke: 'transparent' },
+        silent: false,
+        z: 200,
+        cursor: 'row-resize',
+      });
+
+      // Store metadata on the element
+      handle._resizeAbove = aboveId;
+      handle._resizeBelow = belowId;
+      resizeHandleIds.push(handle);
+
+      // Also draw a subtle visible line (the actual separator)
+      const visLine = chart.addGraphicElement({
+        type: 'line',
+        shape: {
+          x1: gTop.left, y1: (yTopPx + yBotPx) / 2,
+          x2: chartW - gTop.right, y2: (yTopPx + yBotPx) / 2,
+        },
+        style: { stroke: 'rgba(255,255,255,.08)', lineWidth: 1 },
+        silent: true, z: 199,
+      });
+      resizeHandleIds.push(visLine);
+    }
+
+    // Highlight on hover
+    const zr = chart.getZr();
+    zr.off('mousemove', handleResizeHover);
+    zr.on('mousemove', handleResizeHover);
+    zr.off('mousedown', handleResizeStart);
+    zr.on('mousedown', handleResizeStart);
+    zr.off('mouseup', handleResizeEnd);
+    zr.on('mouseup', handleResizeEnd);
+  }
+
+  function handleResizeHover(e) {
+    if (isResizing) return;
+    // Check if cursor is near any grid boundary
+    const { grids, panels } = buildGridLayout();
+    if (grids.length < 2) return;
+
+    const chartH = chartDom.clientHeight;
+    const panelIds = ['main', ...panels];
+    let nearBoundary = false;
+
+    for (let i = 0; i < grids.length - 1; i++) {
+      const yTopPx = (grids[i].top + grids[i].height) * chartH / 100;
+      const yBotPx = grids[i + 1].top * chartH / 100;
+      const midY = (yTopPx + yBotPx) / 2;
+      if (Math.abs(e.offsetY - midY) < RESIZE_ZONE * 2) {
+        nearBoundary = true;
+        break;
+      }
+    }
+    chartDom.style.cursor = nearBoundary ? 'row-resize' : 'default';
+  }
+
+  function handleResizeStart(e) {
+    if (isResizing) return;
+
+    const { grids, panels } = buildGridLayout();
+    if (grids.length < 2) return;
+
+    const chartH = chartDom.clientHeight;
+    const panelIds = ['main', ...panels];
+
+    for (let i = 0; i < grids.length - 1; i++) {
+      const yTopPx = (grids[i].top + grids[i].height) * chartH / 100;
+      const yBotPx = grids[i + 1].top * chartH / 100;
+      const midY = (yTopPx + yBotPx) / 2;
+
+      if (Math.abs(e.offsetY - midY) < RESIZE_ZONE * 3) {
+        isResizing = true;
+        resizePanelAbove = panelIds[i];
+        resizePanelBelow = panelIds[i + 1];
+        resizeStartY = e.offsetY;
+        resizeStartHeights = { ...panelHeights };
+        e.stop && e.stop();
+        break;
+      }
+    }
+  }
+
+  function handleResizeEnd(e) {
+    if (!isResizing) return;
+
+    const dy = e.offsetY - resizeStartY;
+    const chartH = chartDom.clientHeight;
+    const dPct = (dy / chartH) * 100;
+
+    // Adjust the two adjacent panel heights
+    const hAbove = resizeStartHeights[resizePanelAbove];
+    const hBelow = resizeStartHeights[resizePanelBelow];
+
+    let newAbove = hAbove + dPct;
+    let newBelow = hBelow - dPct;
+
+    // Clamp
+    if (newAbove < MIN_HEIGHT) {
+      newAbove = MIN_HEIGHT;
+      newBelow = hAbove + hBelow - MIN_HEIGHT;
+    }
+    if (newBelow < MIN_HEIGHT) {
+      newBelow = MIN_HEIGHT;
+      newAbove = hAbove + hBelow - MIN_HEIGHT;
+    }
+
+    panelHeights[resizePanelAbove] = newAbove;
+    panelHeights[resizePanelBelow] = newBelow;
+
+    isResizing = false;
+    resizePanelAbove = null;
+    resizePanelBelow = null;
+
+    // Rebuild chart with new heights (no animation for smooth drag feel)
+    chart.setOption({ animation: false });
+    rebuildChart();
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     SIDEBAR
+     ═══════════════════════════════════════════════════════ */
+  function openSidebar() {
+    state.sidebarOpen = true;
+    document.getElementById('sb-wrapper').classList.add('open');
+    document.getElementById('sb-backdrop').classList.add('show');
+    document.getElementById('sidebar-toggle').classList.add('active');
+    setTimeout(() => chart.resize(), 350);
+  }
+
+  function closeSidebar() {
+    state.sidebarOpen = false;
+    document.getElementById('sb-wrapper').classList.remove('open');
+    document.getElementById('sb-backdrop').classList.remove('show');
+    document.getElementById('sidebar-toggle').classList.remove('active');
+    setTimeout(() => chart.resize(), 350);
+  }
+
+  function toggleSidebar() {
+    state.sidebarOpen ? closeSidebar() : openSidebar();
+  }
+
+  document.getElementById('sidebar-toggle').addEventListener('click', toggleSidebar);
+  document.getElementById('sb-close').addEventListener('click', closeSidebar);
+  document.getElementById('sb-backdrop').addEventListener('click', closeSidebar);
+
+  // Collapsible categories
+  document.querySelectorAll('.sb-cat-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat;
+      btn.classList.toggle('collapsed');
+      document.querySelector(`.sb-cat-items[data-cat="${cat}"]`).classList.toggle('collapsed');
+    });
+  });
+
+  // Toggle switches (indicators, sub-indicators, data sources)
+  document.querySelectorAll('.sb-toggle').forEach(toggle => {
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ind = toggle.dataset.ind;
+      toggle.classList.toggle('active');
+      const isActive = toggle.classList.contains('active');
+
+      if (ind in state.indicators) state.indicators[ind] = isActive;
+      else if (ind in state.subIndicators) state.subIndicators[ind] = isActive;
+      else if (ind in state.dataSources) state.dataSources[ind] = isActive;
+
+      rebuildChart();
+    });
+  });
+
+  // Chart style (radio)
+  document.querySelectorAll('.sb-item[data-style]').forEach(item => {
+    item.addEventListener('click', () => {
+      const style = item.dataset.style;
+      state.chartStyle = style;
+      document.querySelectorAll('.sb-radio-dot').forEach(d => d.classList.remove('active'));
+      document.querySelector(`.sb-radio-dot[data-style="${style}"]`).classList.add('active');
+      rebuildChart();
+    });
+  });
+
+  /* ═══════════════════════════════════════════════════════
+     RESPONSIVE
+     ═══════════════════════════════════════════════════════ */
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => chart.resize(), 80);
+  });
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => chart.resize());
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     DRAWING ENGINE
+     ═══════════════════════════════════════════════════════ */
+  const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  const FIB_LABELS = ['0%', '23.6%', '38.2%', '50%', '61.8%', '78.6%', '100%'];
+  const FIB_COLORS = [
+    'rgba(255,77,77,.6)', 'rgba(255,160,50,.6)', 'rgba(0,236,151,.6)',
+    'rgba(100,149,237,.6)', 'rgba(0,236,151,.6)', 'rgba(255,160,50,.6)', 'rgba(255,77,77,.6)'
+  ];
+  const DRAW_COLOR = '#00EC97';
+
+  let drawings = [];
+  let currentTool = 'cursor';
+  let isDrawing = false;
+  let drawStart = null;
+  let drawPoints = [];
+  let drawPreview = null;
+
+  document.getElementById('toolbar').style.display = 'flex';
+
+  document.getElementById('toolbar').addEventListener('click', e => {
+    const btn = e.target.closest('.draw-btn');
+    if (!btn) return;
+    const tool = btn.dataset.tool;
+    const action = btn.dataset.action;
+    if (action === 'undo') { undoDrawing(); return; }
+    if (action === 'clear') { clearDrawings(); return; }
+    if (tool) setTool(tool);
+  });
+
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('.draw-btn[data-tool]').forEach(b => {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+    chartDom.style.cursor = tool === 'cursor' ? 'crosshair' : 'crosshair';
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey && key === 'z') { e.preventDefault(); undoDrawing(); return; }
+    if (key === 'c') setTool('cursor');
+    if (key === 'h') setTool('hline');
+    if (key === 't') setTool('trendline');
+    if (key === 'r' && !e.shiftKey) setTool('horizray');
+    if (key === 'r' && e.shiftKey) setTool('rect');
+    if (key === 'f') setTool('fib');
+    if (key === 'b') setTool('brush');
+    if (key === 'escape') { isDrawing = false; removePreview(); }
+  });
+
+  function pixelToData(px, py) {
+    const gridRect = chart.convertToPixel({ gridIndex: 0 }, [0, 0]);
+    const gridRect2 = chart.convertToPixel({ gridIndex: 0 }, [dates.length - 1, 9999]);
+    if (!gridRect || !gridRect2) return null;
+    const gridLeft = gridRect[0], gridTop = gridRect[1];
+    const gridRight = gridRect2[0], gridBottom = gridRect2[1];
+    const relX = px - gridLeft, relY = py - gridTop;
+    const gridW = gridRight - gridLeft, gridH = gridBottom - gridTop;
+    if (relX < 0 || relX > gridW || relY < 0 || relY > gridH) return null;
+    const dataIdx = Math.round(relX / gridW * (dates.length - 1));
+    const pricePt = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
+    if (!pricePt) return null;
+    return { idx: Math.max(0, Math.min(dates.length - 1, dataIdx)), price: pricePt[1] };
+  }
+
+  function dataToPixel(idx, price) {
+    return chart.convertToPixel({ gridIndex: 0 }, [idx, price]);
+  }
+
+  function renderDrawing(d) {
+    const elements = [];
+    const baseStyle = { stroke: DRAW_COLOR, fill: 'none', lineWidth: 1.5 };
+
+    if (d.type === 'hline' || d.type === 'horizray') {
+      const y1 = dataToPixel(0, d.price);
+      const y2 = dataToPixel(dates.length - 1, d.price);
+      if (!y1 || !y2) return elements;
+      if (d.type === 'hline') {
+        elements.push({ type: 'line', shape: { x1: y1[0], y1: y1[1], x2: y2[0], y2: y2[1] }, style: baseStyle, z: 50 });
+      } else {
+        const start = dataToPixel(d.startIdx, d.price);
+        if (!start) return elements;
+        elements.push({ type: 'line', shape: { x1: start[0], y1: start[1], x2: y2[0], y2: y2[1] }, style: baseStyle, z: 50 });
+        elements.push({ type: 'text', style: { text: d.price.toFixed(2), fill: DRAW_COLOR, fontSize: 10, x: start[0] + 4, y: start[1] - 4 }, z: 51 });
+      }
+    } else if (d.type === 'trendline') {
+      const p1 = dataToPixel(d.startIdx, d.startPrice);
+      const p2 = dataToPixel(d.endIdx, d.endPrice);
+      if (!p1 || !p2) return elements;
+      elements.push({ type: 'line', shape: { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] }, style: baseStyle, z: 50 });
+      elements.push({ type: 'text', style: { text: d.startPrice.toFixed(2), fill: DRAW_COLOR, fontSize: 10, x: p1[0] + 4, y: p1[1] - 4 }, z: 51 });
+      elements.push({ type: 'text', style: { text: d.endPrice.toFixed(2), fill: DRAW_COLOR, fontSize: 10, x: p2[0] + 4, y: p2[1] - 4 }, z: 51 });
+    } else if (d.type === 'rect') {
+      const p1 = dataToPixel(d.startIdx, d.startPrice);
+      const p2 = dataToPixel(d.endIdx, d.endPrice);
+      if (!p1 || !p2) return elements;
+      elements.push({
+        type: 'rect',
+        shape: { x: Math.min(p1[0], p2[0]), y: Math.min(p1[1], p2[1]), width: Math.abs(p2[0] - p1[0]), height: Math.abs(p2[1] - p1[1]) },
+        style: { stroke: DRAW_COLOR, fill: 'rgba(0,236,151,.06)', lineWidth: 1.5 }, z: 50,
+      });
+    } else if (d.type === 'fib') {
+      const p1 = dataToPixel(d.startIdx, d.startPrice);
+      const p2 = dataToPixel(d.endIdx, d.endPrice);
+      if (!p1 || !p2) return elements;
+      const xLeft = Math.min(p1[0], p2[0]);
+      const xRight = Math.max(p1[0], p2[0]);
+      elements.push({ type: 'line', shape: { x1: xLeft, y1: p1[1], x2: xLeft, y2: p2[1] }, style: { stroke: 'rgba(255,255,255,.2)', lineWidth: 1, type: 'dashed' }, z: 50 });
+      const priceRange = d.endPrice - d.startPrice;
+      const basePrice = Math.min(d.startPrice, d.endPrice);
+      for (let i = 0; i < FIB_LEVELS.length; i++) {
+        const fp = basePrice + priceRange * FIB_LEVELS[i];
+        const py = dataToPixel(0, fp);
+        if (!py) continue;
+        elements.push({ type: 'line', shape: { x1: xLeft, y1: py[1], x2: xRight, y2: py[1] }, style: { stroke: FIB_COLORS[i], lineWidth: 1, type: 'dashed' }, z: 50 });
+        elements.push({ type: 'text', style: { text: FIB_LABELS[i] + '  ' + fp.toFixed(2), fill: FIB_COLORS[i], fontSize: 10, x: xRight + 4, y: py[1] - 4 }, z: 51 });
+      }
+    } else if (d.type === 'brush') {
+      if (d.points.length < 2) return elements;
+      elements.push({ type: 'polyline', shape: { points: d.points }, style: baseStyle, z: 50 });
+    }
+    return elements;
+  }
+
+  function addDrawingToChart(d) {
+    const els = renderDrawing(d);
+    if (!els) return;
+    d._graphicIds = [];
+    els.forEach(el => { const id = chart.addGraphicElement(el); d._graphicIds.push(id); });
+    chart.getZr().refresh();
+  }
+
+  function rebuildAllDrawings() {
+    drawings.forEach(d => {
+      if (d._graphicIds) d._graphicIds.forEach(id => { try { chart.removeGraphicElement(id); } catch(e) {} });
+    });
+    drawings.forEach(d => addDrawingToChart(d));
+  }
+
+  function removePreview() {
+    if (drawPreview) {
+      drawPreview.forEach(id => { try { chart.removeGraphicElement(id); } catch(e) {} });
+      drawPreview = null;
+    }
+  }
+
+  function undoDrawing() {
+    if (drawings.length === 0) return;
+    const d = drawings.pop();
+    if (d._graphicIds) d._graphicIds.forEach(id => { try { chart.removeGraphicElement(id); } catch(e) {} });
+    chart.getZr().refresh();
+  }
+
+  function clearDrawings() {
+    drawings.forEach(d => {
+      if (d._graphicIds) d._graphicIds.forEach(id => { try { chart.removeGraphicElement(id); } catch(e) {} });
+    });
+    drawings = [];
+    chart.getZr().refresh();
+  }
+
+  const zr = chart.getZr();
+
+  function getPos(e) {
+    const rect = chartDom.getBoundingClientRect();
+    const touch = e.touches ? e.touches[0] : e;
+    return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+  }
+
+  function onStart(e) {
+    if (currentTool === 'cursor') return;
+    e.stop();
+    const pos = getPos(e);
+    const data = pixelToData(pos.x, pos.y);
+    if (!data) return;
+    isDrawing = true;
+    drawStart = { ...pos, ...data };
+    drawPoints = [pos];
+  }
+
+  function onMove(e) {
+    if (!isDrawing || currentTool === 'cursor') return;
+    e.stop();
+    const pos = getPos(e);
+    const data = pixelToData(pos.x, pos.y);
+    if (!data && currentTool !== 'brush') return;
+    removePreview();
+    const preview = [];
+    const baseStyle = { stroke: DRAW_COLOR, fill: 'none', lineWidth: 1.5 };
+
+    if (currentTool === 'hline') {
+      const y1 = dataToPixel(0, drawStart.price);
+      const y2 = dataToPixel(dates.length - 1, drawStart.price);
+      if (y1 && y2) preview.push({ type: 'line', shape: { x1: y1[0], y1: y1[1], x2: y2[0], y2: y2[1] }, style: baseStyle, z: 50 });
+    } else if (currentTool === 'horizray') {
+      const start = dataToPixel(drawStart.idx, drawStart.price);
+      const end = dataToPixel(dates.length - 1, drawStart.price);
+      if (start && end) preview.push({ type: 'line', shape: { x1: start[0], y1: start[1], x2: end[0], y2: end[1] }, style: baseStyle, z: 50 });
+    } else if (currentTool === 'trendline') {
+      preview.push({ type: 'line', shape: { x1: drawStart.x, y1: drawStart.y, x2: pos.x, y2: pos.y }, style: baseStyle, z: 50 });
+    } else if (currentTool === 'rect') {
+      preview.push({ type: 'rect', shape: { x: Math.min(drawStart.x, pos.x), y: Math.min(drawStart.y, pos.y), width: Math.abs(pos.x - drawStart.x), height: Math.abs(pos.y - drawStart.y) }, style: { stroke: DRAW_COLOR, fill: 'rgba(0,236,151,.06)', lineWidth: 1.5 }, z: 50 });
+    } else if (currentTool === 'fib') {
+      preview.push({ type: 'line', shape: { x1: drawStart.x, y1: drawStart.y, x2: pos.x, y2: pos.y }, style: { stroke: 'rgba(255,255,255,.3)', lineWidth: 1, type: 'dashed' }, z: 50 });
+    } else if (currentTool === 'brush') {
+      drawPoints.push(pos);
+      preview.push({ type: 'polyline', shape: { points: drawPoints }, style: baseStyle, z: 50 });
+    }
+
+    drawPreview = preview.map(el => chart.addGraphicElement(el));
+  }
+
+  function onEnd(e) {
+    if (!isDrawing || currentTool === 'cursor') return;
+    e.stop();
+    isDrawing = false;
+    removePreview();
+    const ev = e.changedTouches ? e.changedTouches[0] || e : e;
+    const pos = getPos(ev);
+    const data = pixelToData(pos.x, pos.y);
+    let drawing = null;
+
+    if (currentTool === 'hline') {
+      drawing = { type: 'hline', price: drawStart.price };
+    } else if (currentTool === 'horizray') {
+      drawing = { type: 'horizray', price: drawStart.price, startIdx: drawStart.idx };
+    } else if (currentTool === 'trendline' && data) {
+      drawing = { type: 'trendline', startIdx: drawStart.idx, startPrice: drawStart.price, endIdx: data.idx, endPrice: data.price };
+    } else if (currentTool === 'rect' && data) {
+      drawing = { type: 'rect', startIdx: drawStart.idx, startPrice: drawStart.price, endIdx: data.idx, endPrice: data.price };
+    } else if (currentTool === 'fib' && data) {
+      drawing = { type: 'fib', startIdx: drawStart.idx, startPrice: drawStart.price, endIdx: data.idx, endPrice: data.price };
+    } else if (currentTool === 'brush') {
+      if (drawPoints.length >= 2) drawing = { type: 'brush', points: [...drawPoints] };
+    }
+
+    if (drawing) { drawings.push(drawing); addDrawingToChart(drawing); }
+    drawStart = null;
+    drawPoints = [];
+  }
+
+  zr.on('mousedown', onStart);
+  zr.on('mousemove', onMove);
+  zr.on('mouseup', onEnd);
+  zr.on('touchstart', onStart);
+  zr.on('touchmove', onMove);
+  zr.on('touchend', onEnd);
+
+  // Rebuild drawings on resize
+  window.addEventListener('resize', () => setTimeout(rebuildAllDrawings, 100));
+})();
+</script>
+</body>
+</html>
